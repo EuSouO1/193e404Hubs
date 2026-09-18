@@ -1,0 +1,882 @@
+-- Script de Administração - Oruam Style (Versão 3.7 com Checagem de AdminGamepass)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local DataStoreService = game:GetService("DataStoreService")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+local BanDataStore = DataStoreService:GetDataStore("BanList_Verity")
+local TimeBanDataStore = DataStoreService:GetDataStore("TimeBanList_Verity")
+local GAMEPASS_ID = 1935768814
+
+-- Tabela de Níveis de Admins
+local AdminNiveis = {
+	["MeuNomeE1_OFC"] = 4,
+	["gustavo09qi"] = 4,
+	["SilverNyashka"] = 4,
+	["Ceelouco68"] = 3,
+	["sharkybate1016"] = 1,
+	["MatheusLoketis4"] = 3,
+	["arthurarthursbb"] = 3,
+	["Woodkmmx"] = 2,
+	["farsnume"] = 2,
+	["Kingironman228"] = 2,
+	["KecsoKori"] = 2,
+	["jondashjon"] = 2,
+	["discart_021"] = 1,
+	["mathiasx2y"] = 3,
+	["jenaro091"] = 3,
+	["ello99900011111222"] = 2,
+	["Sword_Master123093"] = 3,
+	["Sword_Master15388052"] = 3,
+	["the_gelado26"] = 3,
+	["guajiro1210"] = 2,
+	["hunner_load5"] = 1,
+	["ZabeElite"] = 2,
+	["Nicmarc0324"] = 2,
+	["zoejoy55"] = 3,
+	["kklez31"] = 3,
+	["xxgodplayz1"] = 3,
+	["Cybertronskur349"] = 3,
+	["Aaron_epick15"] = 2,
+	["Smc00110"] = 2,
+	["AlineBer03"] = 2,
+	["Arthurviabodes"] = 2,
+	["Pacolikes2acos"] = 2,
+	["Ryzen5G_0"] = 1,
+	["Marcika0316"] = 2,
+}
+
+local Prefixos = {"!", "/", ":", ";"}
+
+local function getNivelAdmin(player)
+	return AdminNiveis[player.Name] or 0
+end
+
+local function temGamepass(player)
+	-- Checa primeiro se existe o objeto ou atributo AdminGamepass no Player
+	local adminGpObj = player:FindFirstChild("AdminGamepass")
+	if adminGpObj then
+		if adminGpObj:IsA("BoolValue") and adminGpObj.Value == true then
+			return true
+		end
+	end
+
+	local attrValue = player:GetAttribute("AdminGamepass")
+	if attrValue == true then
+		return true
+	end
+
+	-- Validação original por API caso não encontre no Player
+	local success, result = pcall(function()
+		return MarketplaceService:UserOwnsGamePassAsync(player.UserId, GAMEPASS_ID)
+	end)
+	return success and result
+end
+
+local function getPlayer(query, sender)
+	if not query then return {} end
+	local queryLower = string.lower(query)
+	if queryLower == "me" then return {sender}
+	elseif queryLower == "all" then return Players:GetPlayers()
+	elseif queryLower == "others" then
+		local others = {}
+		for _, p in pairs(Players:GetPlayers()) do
+			if p ~= sender then table.insert(others, p) end
+		end
+		return others
+	elseif queryLower == "random" then
+		local all = Players:GetPlayers()
+		return {all[math.random(1, #all)]}
+	end
+	local found = {}
+	for _, p in pairs(Players:GetPlayers()) do
+		if string.sub(string.lower(p.Name), 1, #queryLower) == queryLower then
+			table.insert(found, p)
+		end
+	end
+	return found
+end
+
+local function banirPlayer(player)
+	pcall(function() BanDataStore:SetAsync(tostring(player.UserId), true) end)
+	player:Kick("Você foi banido permanentemente.")
+end
+
+local function banirTimePlayer(player, dias)
+	local diasValidos = math.clamp(tonumber(dias) or 1, 1, 30)
+	local tempoExpira = os.time() + (diasValidos * 86400)
+	pcall(function() TimeBanDataStore:SetAsync(tostring(player.UserId), tempoExpira) end)
+	player:Kick("Você foi banido temporariamente por " .. diasValidos .. " dia(s).")
+end
+
+Players.PlayerAdded:Connect(function(player)
+	-- Checagem de Ban Permanente
+	local success, isBanned = pcall(function() return BanDataStore:GetAsync(tostring(player.UserId)) end)
+	if success and isBanned then
+		if getNivelAdmin(player) >= 1 then
+			pcall(function() BanDataStore:SetAsync(tostring(player.UserId), false) end)
+		else
+			player:Kick("Banido.")
+			return
+		end
+	end
+
+	-- Checagem de TimeBan
+	local successTB, expiraEm = pcall(function() return TimeBanDataStore:GetAsync(tostring(player.UserId)) end)
+	if successTB and expiraEm then
+		if os.time() < expiraEm then
+			if getNivelAdmin(player) >= 1 then
+				pcall(function() TimeBanDataStore:RemoveAsync(tostring(player.UserId)) end)
+			else
+				local tempoRestante = expiraEm - os.time()
+				local diasRestantes = math.ceil(tempoRestante / 86400)
+				player:Kick("Você está banido temporariamente. Tempo restante: " .. diasRestantes .. " dia(s).")
+				return
+			end
+		else
+			pcall(function() TimeBanDataStore:RemoveAsync(tostring(player.UserId)) end)
+		end
+	end
+
+	player.Chatted:Connect(function(message)
+		local nivelSender = getNivelAdmin(player)
+		local possuiGp = temGamepass(player)
+
+		if nivelSender <= 0 and not possuiGp then return end
+
+		local args = string.split(message, " ")
+		local prefixo = string.sub(args[1], 1, 1)
+		local comando = string.lower(string.sub(args[1], 2))
+		if not table.find(Prefixos, prefixo) then return end
+
+		local alvos = getPlayer(args[2], player)
+
+		-- Comandos liberados para quem tem a Gamepass (mesmo sem nível de admin)
+		local comandosGp = {"adminpanel", "speed", "jump", "teleport", "clearblocks", "genos", "scp096", "zalgo", "r6", "blocks", "verity", "falsity", "lovity", "furniture", "technology", "r15", "clone", "clear", "heal", "alecrimdourado", "freecam", "fly", "lavaumamao", "chatwindow"}
+
+		if possuiGp and table.find(comandosGp, comando) then
+			if comando == "speed" then
+				for _, p in pairs(alvos) do if p.Character and p.Character:FindFirstChild("Humanoid") then p.Character.Humanoid.WalkSpeed = tonumber(args[3]) or 16 end end
+			elseif comando == "jump" then
+				for _, p in pairs(alvos) do if p.Character and p.Character:FindFirstChild("Humanoid") then p.Character.Humanoid.JumpPower = tonumber(args[3]) or 50 end end
+			elseif comando == "teleport" then
+				if player.Character and player.Character:FindFirstChild("HumanoidRootPart") and alvos[1] and alvos[1].Character and alvos[1].Character:FindFirstChild("HumanoidRootPart") then player.Character:MoveTo(alvos[1].Character.HumanoidRootPart.Position) end
+			elseif comando == "blocks" then
+				for _, p in pairs(alvos) do for _, t in pairs(ReplicatedStorage.ToolsBlocos:GetChildren()) do t:Clone().Parent = p.Backpack end end
+			elseif comando == "furniture" then
+				for _, p in pairs(alvos) do for _, t in pairs(ReplicatedStorage.ToolsMoveis:GetChildren()) do t:Clone().Parent = p.Backpack end end
+			elseif comando == "technology" then
+				for _, p in pairs(alvos) do for _, t in pairs(ReplicatedStorage.ToolsTecnologia:GetChildren()) do t:Clone().Parent = p.Backpack end end
+			elseif comando == "r6" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local oldChar = p.Character
+						local spawnCFrame = oldChar.HumanoidRootPart.CFrame
+						local dummyTemplate = ReplicatedStorage:FindFirstChild("Dummy")
+						if dummyTemplate then
+							local newChar = dummyTemplate:Clone()
+							newChar.Name = p.Name
+							newChar:PivotTo(spawnCFrame)
+
+							local valorPlayer = Instance.new("StringValue")
+							valorPlayer.Name = "PlayerAlvo"
+							valorPlayer.Value = p.Name
+							valorPlayer.Parent = newChar
+
+							p.Character = newChar
+							oldChar:Destroy()
+							newChar.Parent = Workspace
+							local humanoid = newChar:FindFirstChildOfClass("Humanoid")
+							if humanoid then p.CameraSubject = humanoid end
+						end
+					end
+				end
+			elseif comando == "r15" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local oldChar = p.Character
+						local spawnCFrame = oldChar.HumanoidRootPart.CFrame
+						local dummyTemplate = ReplicatedStorage:FindFirstChild("Dummy2")
+						if dummyTemplate then
+							local newChar = dummyTemplate:Clone()
+							newChar.Name = p.Name
+							newChar:PivotTo(spawnCFrame)
+
+							local valorPlayer = Instance.new("StringValue")
+							valorPlayer.Name = "PlayerAlvo"
+							valorPlayer.Value = p.Name
+							valorPlayer.Parent = newChar
+
+							p.Character = newChar
+							oldChar:Destroy()
+							newChar.Parent = Workspace
+							local humanoid = newChar:FindFirstChildOfClass("Humanoid")
+							if humanoid then p.CameraSubject = humanoid end
+						end
+					end
+				end
+			elseif comando == "genos" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(14499140823)(p.Name, "genos")
+					end)
+				end
+			elseif comando == "scp096" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(5972874843).load(p.Name)
+					end)
+				end
+			elseif comando == "clearblocks" then
+				local pastaBlocos = Workspace:FindFirstChild("Blocos")
+				if pastaBlocos and pastaBlocos:IsA("Folder") then
+					for _, child in pairs(pastaBlocos:GetChildren()) do
+						child:Destroy()
+					end
+				end
+			elseif comando == "zalgo" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(5206860422).load(p.Name)
+					end)
+				end
+			elseif comando == "clone" then
+				for _, p in pairs(alvos) do
+					if p.Character then
+						p.Character.Archivable = true
+						local clone = p.Character:Clone()
+						clone.Name = p.Name .. "_Clone"
+						clone.Parent = Workspace
+						p.Character.Archivable = false
+					end
+				end
+			elseif comando == "clear" then
+				for _, p in pairs(alvos) do
+					for _, obj in pairs(Workspace:GetChildren()) do
+						if obj.Name == p.Name .. "_Clone" then
+							obj:Destroy()
+						end
+					end
+				end
+			elseif comando == "heal" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("Humanoid") then
+						local humanoid = p.Character.Humanoid
+						humanoid.Health = humanoid.MaxHealth
+					end
+				end
+			elseif comando == "alecrimdourado" then
+				for _, p in pairs(alvos) do
+					local evento = ReplicatedStorage:FindFirstChild("AlecrimDourado")
+					if evento and evento:IsA("BindableEvent") then
+						evento:Fire(p.Name)
+					end
+				end
+			elseif comando == "lavaumamao" then
+				for _, p in pairs(alvos) do
+					local evento = ReplicatedStorage:FindFirstChild("LavaUmaMao")
+					if evento and evento:IsA("BindableEvent") then
+						evento:Fire(p.Name)
+					end
+				end
+			elseif comando == "relax" then
+				for _, p in pairs(alvos) do
+					local evento = ReplicatedStorage:FindFirstChild("Relaxar")
+					if evento and evento:IsA("BindableEvent") then
+						evento:Fire(p.Name)
+					end
+				end
+			elseif comando == "freecam" then
+				for _, p in pairs(alvos) do
+					local freeCamVal = p:FindFirstChild("FreeCam")
+					if freeCamVal and freeCamVal:IsA("BoolValue") then
+						freeCamVal.Value = not freeCamVal.Value
+					end
+				end
+			elseif comando == "fly" then
+				for _, p in pairs(alvos) do
+					local flyVal = p:FindFirstChild("Fly")
+					if flyVal and flyVal:IsA("BoolValue") then
+						flyVal.Value = not flyVal.Value
+					end
+				end
+			elseif comando == "adminpanel" then
+				for _, p in pairs(alvos) do
+					if getNivelAdmin(p) > 0 or temGamepass(p) then
+						local panelEvent = ReplicatedStorage:FindFirstChild("AdminPanel")
+						if panelEvent and panelEvent:IsA("RemoteEvent") then
+							panelEvent:FireClient(p)
+						end
+					end
+				end
+			elseif comando == "chatwindow" then
+				for _, p in pairs(alvos) do
+					if getNivelAdmin(p) > 0 or temGamepass(p) then
+						local panelEvent = ReplicatedStorage:FindFirstChild("ChatWindow")
+						if panelEvent and panelEvent:IsA("RemoteEvent") then
+							panelEvent:FireClient(p)
+						end
+					end
+				end
+			elseif comando == "verity" then
+				for _, obj in pairs(Workspace:GetChildren()) do if obj.Name == "Verity™" then obj:Destroy() end end
+				local novo = ReplicatedStorage:FindFirstChild("Verity™"):Clone(); novo.Parent = Workspace
+			elseif comando == "falsity" then
+				for _, obj in pairs(Workspace:GetChildren()) do if obj.Name == "Falsity™" then obj:Destroy() end end
+				local novo = ReplicatedStorage:FindFirstChild("Falsity™"):Clone(); novo.Parent = Workspace
+			elseif comando == "lovity" then
+				for _, obj in pairs(Workspace:GetChildren()) do if obj.Name == "Lovity™" then obj:Destroy() end end
+				local novo = ReplicatedStorage:FindFirstChild("Lovity™"):Clone(); novo.Parent = Workspace
+			end
+			return
+		end
+
+		if nivelSender <= 0 then return end
+
+		-- ==========================================
+		-- NÍVEL 1: Comandos Básicos (Speed, Jump, Teleport, Tools)
+		-- ==========================================
+		if nivelSender >= 1 then
+			if comando == "speed" then
+				for _, p in pairs(alvos) do if p.Character and p.Character:FindFirstChild("Humanoid") then p.Character.Humanoid.WalkSpeed = tonumber(args[3]) or 16 end end
+			elseif comando == "jump" then
+				for _, p in pairs(alvos) do if p.Character and p.Character:FindFirstChild("Humanoid") then p.Character.Humanoid.JumpPower = tonumber(args[3]) or 50 end end
+			elseif comando == "teleport" then
+				if player.Character and player.Character:FindFirstChild("HumanoidRootPart") and alvos[1] and alvos[1].Character and alvos[1].Character:FindFirstChild("HumanoidRootPart") then player.Character:MoveTo(alvos[1].Character.HumanoidRootPart.Position) end
+			elseif comando == "blocks" then
+				for _, p in pairs(alvos) do for _, t in pairs(ReplicatedStorage.ToolsBlocos:GetChildren()) do t:Clone().Parent = p.Backpack end end
+			elseif comando == "furniture" then
+				for _, p in pairs(alvos) do for _, t in pairs(ReplicatedStorage.ToolsMoveis:GetChildren()) do t:Clone().Parent = p.Backpack end end
+			elseif comando == "technology" then
+				for _, p in pairs(alvos) do for _, t in pairs(ReplicatedStorage.ToolsTecnologia:GetChildren()) do t:Clone().Parent = p.Backpack end end
+			elseif comando == "genos" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(14499140823)(p.Name, "genos")
+					end)
+				end
+			elseif comando == "scp096" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(5972874843).load(p.Name)
+					end)
+				end
+			elseif comando == "zalgo" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(5206860422).load(p.Name)
+					end)
+				end
+			elseif comando == "r6" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local oldChar = p.Character
+						local spawnCFrame = oldChar.HumanoidRootPart.CFrame
+						local dummyTemplate = ReplicatedStorage:FindFirstChild("Dummy")
+						if dummyTemplate then
+							local newChar = dummyTemplate:Clone()
+							newChar.Name = p.Name
+							newChar:PivotTo(spawnCFrame)
+
+							local valorPlayer = Instance.new("StringValue")
+							valorPlayer.Name = "PlayerAlvo"
+							valorPlayer.Value = p.Name
+							valorPlayer.Parent = newChar
+
+							p.Character = newChar
+							oldChar:Destroy()
+							newChar.Parent = Workspace
+							local humanoid = newChar:FindFirstChildOfClass("Humanoid")
+							if humanoid then p.CameraSubject = humanoid end
+						end
+					end
+				end
+			elseif comando == "r15" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local oldChar = p.Character
+						local spawnCFrame = oldChar.HumanoidRootPart.CFrame
+						local dummyTemplate = ReplicatedStorage:FindFirstChild("Dummy2")
+						if dummyTemplate then
+							local newChar = dummyTemplate:Clone()
+							newChar.Name = p.Name
+							newChar:PivotTo(spawnCFrame)
+
+							local valorPlayer = Instance.new("StringValue")
+							valorPlayer.Name = "PlayerAlvo"
+							valorPlayer.Value = p.Name
+							valorPlayer.Parent = newChar
+
+							p.Character = newChar
+							oldChar:Destroy()
+							newChar.Parent = Workspace
+							local humanoid = newChar:FindFirstChildOfClass("Humanoid")
+							if humanoid then p.CameraSubject = humanoid end
+						end
+					end
+				end
+			elseif comando == "alecrimdourado" then
+				for _, p in pairs(alvos) do
+					local evento = ReplicatedStorage:FindFirstChild("AlecrimDourado")
+					if evento and evento:IsA("BindableEvent") then
+						evento:Fire(p.Name)
+					end
+				end
+			elseif comando == "relax" then
+				for _, p in pairs(alvos) do
+					local evento = ReplicatedStorage:FindFirstChild("Relaxar")
+					if evento and evento:IsA("BindableEvent") then
+						evento:Fire(p.Name)
+					end
+				end
+			elseif comando == "lavaumamao" then
+				for _, p in pairs(alvos) do
+					local evento = ReplicatedStorage:FindFirstChild("LavaUmaMao")
+					if evento and evento:IsA("BindableEvent") then
+						evento:Fire(p.Name)
+					end
+				end
+			elseif comando == "freecam" then
+				for _, p in pairs(alvos) do
+					local freeCamVal = p:FindFirstChild("FreeCam")
+					if freeCamVal and freeCamVal:IsA("BoolValue") then
+						freeCamVal.Value = not freeCamVal.Value
+					end
+				end
+			elseif comando == "fly" then
+				for _, p in pairs(alvos) do
+					local flyVal = p:FindFirstChild("Fly")
+					if flyVal and flyVal:IsA("BoolValue") then
+						flyVal.Value = not flyVal.Value
+					end
+				end
+			elseif comando == "clone" then
+				for _, p in pairs(alvos) do
+					if p.Character then
+						p.Character.Archivable = true
+						local clone = p.Character:Clone()
+						clone.Name = p.Name .. "_Clone"
+						clone.Parent = Workspace
+						p.Character.Archivable = false
+					end
+				end
+			elseif comando == "clear" then
+				for _, p in pairs(alvos) do
+					for _, obj in pairs(Workspace:GetChildren()) do
+						if obj.Name == p.Name .. "_Clone" then
+							obj:Destroy()
+						end
+					end
+				end
+			elseif comando == "heal" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("Humanoid") then
+						local humanoid = p.Character.Humanoid
+						humanoid.Health = humanoid.MaxHealth
+					end
+				end
+			elseif comando == "health" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("Humanoid") then
+						local humanoid = p.Character.Humanoid
+						local novoValor = tonumber(args[3]) or 100
+						humanoid.MaxHealth = novoValor
+						humanoid.Health = novoValor
+					end
+				end
+			elseif comando == "adminpanel" then
+				if getNivelAdmin(player) >= 1 then
+					for _, p in pairs(alvos) do
+						if getNivelAdmin(p) > 0 or temGamepass(p) then
+							local panelEvent = ReplicatedStorage:FindFirstChild("AdminPanel")
+							if panelEvent and panelEvent:IsA("RemoteEvent") then
+								panelEvent:FireClient(p)
+							end
+						end
+					end
+				end
+			elseif comando == "clearblocks" then
+				local pastaBlocos = Workspace:FindFirstChild("Blocos")
+				if pastaBlocos and pastaBlocos:IsA("Folder") then
+					for _, child in pairs(pastaBlocos:GetChildren()) do
+						child:Destroy()
+					end
+				end
+			elseif comando == "chatwindow" then
+				for _, p in pairs(alvos) do
+					if getNivelAdmin(p) > 0 or temGamepass(p) then
+						local panelEvent = ReplicatedStorage:FindFirstChild("ChatWindow")
+						if panelEvent and panelEvent:IsA("RemoteEvent") then
+							panelEvent:FireClient(p)
+						end
+					end
+				end
+			elseif comando == "advancedtitles" then
+				for _, p in pairs(alvos) do
+					if getNivelAdmin(p) > 0 or temGamepass(p) then
+						local panelEvent = ReplicatedStorage:FindFirstChild("AdvancedTitles")
+						if panelEvent and panelEvent:IsA("RemoteEvent") then
+							panelEvent:FireClient(p)
+						end
+					end
+				end
+			elseif comando == "verity" then
+				for _, obj in pairs(Workspace:GetChildren()) do if obj.Name == "Verity™" then obj:Destroy() end end
+				local novo = ReplicatedStorage:FindFirstChild("Verity™"):Clone(); novo.Parent = Workspace
+			elseif comando == "falsity" then
+				for _, obj in pairs(Workspace:GetChildren()) do if obj.Name == "Falsity™" then obj:Destroy() end end
+				local novo = ReplicatedStorage:FindFirstChild("Falsity™"):Clone(); novo.Parent = Workspace
+			elseif comando == "lovity" then
+				for _, obj in pairs(Workspace:GetChildren()) do if obj.Name == "Lovity™" then obj:Destroy() end end
+				local novo = ReplicatedStorage:FindFirstChild("Lovity™"):Clone(); novo.Parent = Workspace
+			end
+		end
+
+		-- ==========================================
+		-- NÍVEL 2: Comandos Moderados (Saitama, Kill, God, Spawns, Kick, Bring, etc.)
+		-- ==========================================
+		if nivelSender >= 2 then
+			if comando == "kick" then
+				for _, p in pairs(alvos) do
+					if getNivelAdmin(p) < 1 and getNivelAdmin(p) < nivelSender then
+						p:Kick("Kickado.")
+					end
+				end
+			elseif comando == "bring" then
+				for _, p in pairs(alvos) do if p.Character and p.Character:FindFirstChild("HumanoidRootPart") and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then p.Character:MoveTo(player.Character.HumanoidRootPart.Position) end end
+			elseif comando == "freeze" then
+				for _, p in pairs(alvos) do if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then p.Character.HumanoidRootPart.Anchored = true end end
+			elseif comando == "thaw" then
+				for _, p in pairs(alvos) do if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then p.Character.HumanoidRootPart.Anchored = false end end
+			elseif comando == "explode" then
+				for _, p in pairs(alvos) do if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then local e = Instance.new("Explosion", p.Character); e.Position = p.Character.HumanoidRootPart.Position end end
+			elseif comando == "kill" then
+				for _, p in pairs(alvos) do if p.Character and p.Character:FindFirstChild("Humanoid") then p.Character.Humanoid.Health = 0 end end
+			elseif comando == "god" then
+				for _, p in pairs(alvos) do if p.Character and p.Character:FindFirstChild("Humanoid") then p.Character.Humanoid.MaxHealth = math.huge; p.Character.Humanoid.Health = math.huge end end
+			elseif comando == "saitama" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(14499140823)(p.Name, "saitama2")
+					end)
+				end
+			elseif comando == "garou" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(0x3603754d7)(p.Name, "garou")
+					end)
+				end
+			elseif comando == "thefuture" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(7089500700).load(p.Name)
+					end)
+				end
+			elseif comando == "goner" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(4513235536).G(p.Name)
+					end)
+				end
+			elseif comando == "stalker1" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local m = ReplicatedStorage.Stalkers.StalkerBase:Clone()
+						m:PivotTo(p.Character.HumanoidRootPart.CFrame * CFrame.new(0, 8, 75))
+						local v = Instance.new("StringValue", m); v.Name = "PlayerAlvo"; v.Value = p.Name; m.Parent = Workspace
+					end
+				end
+			elseif comando == "stalker2" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local m = ReplicatedStorage.Stalkers.StalkerTrollFace:Clone()
+						m:PivotTo(p.Character.HumanoidRootPart.CFrame * CFrame.new(0, 8, 75))
+						local v = Instance.new("StringValue", m); v.Name = "PlayerAlvo"; v.Value = p.Name; m.Parent = Workspace
+					end
+				end
+			elseif comando == "stalker3" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local m = ReplicatedStorage.Stalkers.StalkerGoat:Clone()
+						m:PivotTo(p.Character.HumanoidRootPart.CFrame * CFrame.new(0, 8, 75))
+						local v = Instance.new("StringValue", m); v.Name = "PlayerAlvo"; v.Value = p.Name; m.Parent = Workspace
+					end
+				end
+			elseif comando == "guns" then
+				for _, p in pairs(alvos) do for _, t in pairs(ReplicatedStorage.Armas:GetChildren()) do t:Clone().Parent = p.Backpack end end
+			end
+		end
+
+		-- ==========================================
+		-- NÍVEL 3: Comandos Absolutos (Ban, TimeBan)
+		-- ==========================================
+		if nivelSender >= 3 then
+			if comando == "timeban" then
+				local dias = tonumber(args[3]) or 1
+				for _, p in pairs(alvos) do
+					if getNivelAdmin(p) < 1 and getNivelAdmin(p) < nivelSender then
+						banirTimePlayer(p, dias)
+					end
+				end
+			elseif comando == "serveradmin" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(4665394711).load(p.Name)
+					end)
+				end
+			elseif comando == "monster" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local m = ReplicatedStorage.Verity_M:Clone()
+						m:PivotTo(p.Character.HumanoidRootPart.CFrame * CFrame.new(0, 10, -25))
+						local v = Instance.new("StringValue", m); v.Name = "PlayerAlvo"; v.Value = p.Name; m.Parent = Workspace
+					end
+				end
+			elseif comando == "monsterf" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local m = ReplicatedStorage.Falsity_M:Clone()
+						m:PivotTo(p.Character.HumanoidRootPart.CFrame * CFrame.new(0, 10, -25))
+						local v = Instance.new("StringValue", m); v.Name = "PlayerAlvo"; v.Value = p.Name; m.Parent = Workspace
+					end
+				end
+			elseif comando == "gojo" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(14499140823)(p.Name, "sorcerer")
+					end)
+				end
+			elseif comando == "gogozone" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local parasiteTemplate = ReplicatedStorage:FindFirstChild("Gogózone")
+						if parasiteTemplate then
+							local hrp = p.Character.HumanoidRootPart
+							local clone = parasiteTemplate:Clone()
+
+							local targetCFrame = hrp.CFrame + (hrp.CFrame.LookVector * 100)
+							clone:PivotTo(targetCFrame)
+							clone.Parent = Workspace
+						end
+					end
+				end
+			elseif comando == "exterminadordogogo" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local parasiteTemplate = ReplicatedStorage:FindFirstChild("Exterminador do Gogó")
+						if parasiteTemplate then
+							local hrp = p.Character.HumanoidRootPart
+							local clone = parasiteTemplate:Clone()
+
+							local targetCFrame = hrp.CFrame + (hrp.CFrame.LookVector * 150)
+							clone:PivotTo(targetCFrame)
+							clone.Parent = Workspace
+						end
+					end
+				end
+			elseif comando == "giantdrillmachine" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(11505758587).RAroblox(p.Name)
+					end)
+				end
+			elseif comando == "crucifix" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(12933040327)(p.Name)
+					end)
+				end
+			elseif comando == "locust" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(119819780800418).MorphMonster(p.Name, "organator")
+					end)
+				end
+			elseif comando == "guilt" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(75834950186546).MorphMonster(p.Name, "guilt")
+					end)
+				end
+			elseif comando == "ninjiagirl" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(5724295147).load(p.Name)
+					end)
+				end
+			elseif comando == "woman" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(4529618785-1).furry(p.Name)
+					end)
+				end
+			elseif comando == "misscircle" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(117699156184717)(p.Name)
+					end)
+				end
+			end
+		end
+
+		-- ==========================================
+		-- NÍVEL 4: Comandos Exclusivos (Girl, ClearGirls)
+		-- ==========================================
+		if nivelSender >= 4 then
+			if comando == "girl" then
+				local quantidade = tonumber(args[3]) or 1
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local rosysTemplate = ReplicatedStorage:FindFirstChild("Rosys")
+						if rosysTemplate then
+							local hrp = p.Character.HumanoidRootPart
+							for i = 1, quantidade do
+								local clone = rosysTemplate:Clone()
+
+								local targetCFrame = hrp.CFrame + (hrp.CFrame.LookVector * (10 + (i - 1) * 5))
+								targetCFrame = CFrame.new(targetCFrame.Position, hrp.Position)
+								clone:PivotTo(targetCFrame)
+
+								local valorPlayer = Instance.new("StringValue")
+								valorPlayer.Name = "PlayerAlvo"
+								valorPlayer.Value = p.Name
+								valorPlayer.Parent = clone
+
+								clone.Parent = Workspace
+							end
+						end
+					end
+				end
+			elseif comando == "cleargirls" then
+				for _, p in pairs(alvos) do
+					for _, obj in pairs(Workspace:GetChildren()) do
+						if obj.Name == "Rosys" then
+							local alvoVal = obj:FindFirstChild("PlayerAlvo")
+							if alvoVal and alvoVal:IsA("StringValue") and alvoVal.Value == p.Name then
+								obj:Destroy()
+							end
+						end
+					end
+				end
+			elseif comando == "felipe" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(6091257111).eliza(p.Name)
+					end)
+				end
+			elseif comando == "spiderfuture" then
+				for _, p in pairs(alvos) do
+					local evento = ReplicatedStorage:FindFirstChild("SpiderFutureEvent")
+					if evento and evento:IsA("BindableEvent") then
+						evento:Fire(p.Name)
+					end
+				end
+			elseif comando == "spidervenomfuture" then
+				for _, p in pairs(alvos) do
+					local evento = ReplicatedStorage:FindFirstChild("SpiderVenomFutureEvent")
+					if evento and evento:IsA("BindableEvent") then
+						evento:Fire(p.Name)
+					end
+				end
+			elseif comando == "coins" then
+				for _, p in pairs(alvos) do
+					local leaderstats = p:FindFirstChild("leaderstats")
+					if leaderstats then
+						local coins = leaderstats:FindFirstChild("Coins")
+						if coins and coins:IsA("IntValue") then
+							coins.Value = tonumber(args[3]) or 0
+						end
+					end
+				end
+			elseif comando == "mrbyebye" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(6515226671).load(p.Name)
+					end)
+				end
+			elseif comando == "thanos" then
+				for _, p in pairs(alvos) do
+					pcall(function()
+						require(13295485310).load(p.Name)
+					end)
+				end
+			elseif comando == "parasite" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local parasiteTemplate = ReplicatedStorage:FindFirstChild("Parasite")
+						if parasiteTemplate then
+							local hrp = p.Character.HumanoidRootPart
+							local clone = parasiteTemplate:Clone()
+
+							local targetCFrame = hrp.CFrame + (hrp.CFrame.LookVector * 50)
+							clone:PivotTo(targetCFrame)
+							clone.Parent = Workspace
+						end
+					end
+				end
+			elseif comando == "clearparasites" then
+				for _, obj in pairs(Workspace:GetChildren()) do
+					if obj.Name == "Parasite" then
+						obj:Destroy()
+					end
+				end
+			elseif comando == "1shouse" then
+				for _, p in pairs(alvos) do
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+						local houseTemplate = ReplicatedStorage:FindFirstChild("CasaDo1")
+						if houseTemplate then
+							local hrp = p.Character.HumanoidRootPart
+
+							local lookVector = hrp.CFrame.LookVector
+							local angle = math.atan2(-lookVector.X, -lookVector.Z)
+							local snappedAngle = math.round(angle / (math.pi / 2)) * (math.pi / 2)
+							local baseRotation = CFrame.Angles(0, snappedAngle, 0)
+
+							local clone = houseTemplate:Clone()
+
+							local spawnPos = hrp.Position + (hrp.CFrame.LookVector * 50) + Vector3.new(0, -4, 0)
+							local targetCFrame = CFrame.new(spawnPos) * baseRotation
+
+							clone:PivotTo(targetCFrame)
+
+							local valorPlayer = Instance.new("StringValue")
+							valorPlayer.Name = "PlayerAlvo"
+							valorPlayer.Value = p.Name
+							valorPlayer.Parent = clone
+
+							clone.Parent = Workspace
+						end
+					end
+				end
+			elseif comando == "clear1shouse" then
+				for _, p in pairs(alvos) do
+					for _, obj in pairs(Workspace:GetChildren()) do
+						if obj.Name == "CasaDo1" then
+							local alvoVal = obj:FindFirstChild("PlayerAlvo")
+							if alvoVal and alvoVal:IsA("StringValue") and alvoVal.Value == p.Name then
+								obj:Destroy()
+							end
+						end
+					end
+				end
+			elseif comando == "normalmap" then
+				local evento = ReplicatedStorage:FindFirstChild("NormalMap")
+				if evento and evento:IsA("BindableEvent") then
+					evento:Fire()
+				end
+			elseif comando == "halloweenmap" then
+				local evento = ReplicatedStorage:FindFirstChild("HalloweenMap")
+				if evento and evento:IsA("BindableEvent") then
+					evento:Fire()
+				end
+			elseif comando == "ban" then
+				for _, p in pairs(alvos) do
+					if getNivelAdmin(p) < 1 and getNivelAdmin(p) < nivelSender then
+						banirPlayer(p)
+					end
+				end
+			end
+		end
+	end)
+end)
