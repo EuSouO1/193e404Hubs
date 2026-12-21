@@ -1,0 +1,465 @@
+-- Serviços do Roblox
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local UserInputService = game:GetService("UserInputService")
+local SoundService = game:GetService("SoundService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Configurações e Estados
+local autoGear5Enabled = false
+local isGear5Active = false
+local deathPosition = nil
+local speechSession = 0
+
+-- Sons configurados com os seus IDs
+local function createSound(name, id, volume, looped)
+	local sound = Instance.new("Sound")
+	sound.Name = name
+	sound.SoundId = "rbxassetid://" .. tostring(id)
+	sound.Volume = volume
+	sound.Looped = looped or false
+	sound.Parent = SoundService
+	return sound
+end
+
+local sounds = {
+	start = createSound("G5_Start", 125430737523733, 4, false),
+	vineboom = createSound("G5_Vineboom", 119977062667102, 1, false),
+	jump = createSound("G5_Jump", 73013473893740, 2, false),
+	run = createSound("G5_Run", 6523472922, 1, true),
+	laugh = createSound("G5_Laugh", 128132519337195, 0.75, false)
+}
+
+-- 20 Frases Motivadoras
+local phrases = {
+	"Não desista!",
+	"Continue lutando!",
+	"Levante-se! Ainda não acabou!",
+	"A liberdade está chamando!",
+	"Os tambores da libertação estão batendo!",
+	"Mostre o seu verdadeiro sorriso!",
+	"O Rei dos Piratas nunca cai!",
+	"Mais uma vez... até o fim!",
+	"Sinta o ritmo do coração!",
+	"Nada pode te parar agora!",
+	"Isso está ficando divertido!",
+	"A luta só começou!",
+	"Levante a cabeça e ria!",
+	"Superar os limites é o seu destino!",
+	"Você é mais forte do que imagina!",
+	"Quebre todas as correntes!",
+	"A vontade de D. nunca morre!",
+	"Agora é o auge!",
+	"Ninguém vai tirar a sua liberdade!",
+	"Levante-se e brilhe!"
+}
+
+-- Falas aleatórias do personagem (parte de baixo no centro)
+local characterLines = {
+	"Shishishi! Isso tá ficando bom!",
+	"Eu vou ser o Rei dos Piratas!",
+	"Ei, tenta acertar de novo!",
+	"Meu coração tá batendo num ritmo louco!",
+	"Você não vai estragar a festa!",
+	"Mais alto! O tambor não pode parar!",
+	"Haha, isso nem doeu... quase!",
+	"A liberdade é minha!"
+}
+
+-- ColorCorrection para escurecer a tela
+local colorCorrection = Lighting:FindFirstChild("Gear5ColorCorrection")
+if not colorCorrection then
+	colorCorrection = Instance.new("ColorCorrectionEffect")
+	colorCorrection.Name = "Gear5ColorCorrection"
+	colorCorrection.Brightness = 0
+	colorCorrection.Parent = Lighting
+end
+
+-- Criação da Interface (GUI)
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "Gear5MenuGui"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = playerGui
+
+-- Botão Arrastável (Toggle)
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "Gear5Toggle"
+toggleBtn.Size = UDim2.new(0, 180, 0, 50)
+toggleBtn.Position = UDim2.new(0.05, 0, 0.5, -25)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.Font = Enum.Font.FredokaOne
+toggleBtn.TextSize = 18
+toggleBtn.Text = "Gear 5 Auto: OFF"
+toggleBtn.AutoButtonColor = false
+toggleBtn.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 12)
+uiCorner.Parent = toggleBtn
+
+local uiStroke = Instance.new("UIStroke")
+uiStroke.Color = Color3.fromRGB(100, 100, 110)
+uiStroke.Thickness = 2
+uiStroke.Parent = toggleBtn
+
+-- Texto Motivacional na tela (vermelho com fade)
+local phraseLabel = Instance.new("TextLabel")
+phraseLabel.Name = "MotivationalText"
+phraseLabel.Size = UDim2.new(0.85, 0, 0.2, 0)
+phraseLabel.Position = UDim2.new(0.075, 0, 0.4, 0)
+phraseLabel.BackgroundTransparency = 1
+phraseLabel.TextColor3 = Color3.fromRGB(255, 45, 45)
+phraseLabel.TextStrokeColor3 = Color3.fromRGB(20, 0, 0)
+phraseLabel.TextStrokeTransparency = 1
+phraseLabel.TextTransparency = 1
+phraseLabel.Font = Enum.Font.GothamBlack
+phraseLabel.TextScaled = true
+phraseLabel.Text = ""
+phraseLabel.Parent = screenGui
+
+-- Caixa de fala aleatória com foto do player (embaixo no centro)
+local speechContainer = Instance.new("Frame")
+speechContainer.Name = "SpeechContainer"
+speechContainer.AnchorPoint = Vector2.new(0.5, 1)
+speechContainer.Position = UDim2.new(0.5, 0, 0.94, 0)
+speechContainer.Size = UDim2.new(0, 460, 0, 130)
+speechContainer.BackgroundTransparency = 1
+speechContainer.Parent = screenGui
+
+local avatarImage = Instance.new("ImageLabel")
+avatarImage.Name = "PlayerAvatar"
+avatarImage.AnchorPoint = Vector2.new(0.5, 0)
+avatarImage.Position = UDim2.new(0.5, 0, 0, 0)
+avatarImage.Size = UDim2.new(0, 64, 0, 64)
+avatarImage.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+avatarImage.BackgroundTransparency = 1
+avatarImage.ImageTransparency = 1
+avatarImage.Parent = speechContainer
+
+local avatarCorner = Instance.new("UICorner")
+avatarCorner.CornerRadius = UDim.new(1, 0)
+avatarCorner.Parent = avatarImage
+
+local avatarStroke = Instance.new("UIStroke")
+avatarStroke.Color = Color3.fromRGB(255, 255, 255)
+avatarStroke.Thickness = 2
+avatarStroke.Transparency = 1
+avatarStroke.Parent = avatarImage
+
+local speechBox = Instance.new("Frame")
+speechBox.Name = "SpeechBox"
+speechBox.AnchorPoint = Vector2.new(0.5, 0)
+speechBox.Position = UDim2.new(0.5, 0, 0, 70)
+speechBox.Size = UDim2.new(1, 0, 0, 54)
+speechBox.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+speechBox.BackgroundTransparency = 1
+speechBox.Parent = speechContainer
+
+local boxCorner = Instance.new("UICorner")
+boxCorner.CornerRadius = UDim.new(0, 12)
+boxCorner.Parent = speechBox
+
+local boxStroke = Instance.new("UIStroke")
+boxStroke.Color = Color3.fromRGB(255, 90, 90)
+boxStroke.Thickness = 1.5
+boxStroke.Transparency = 1
+boxStroke.Parent = speechBox
+
+local speechLabel = Instance.new("TextLabel")
+speechLabel.Name = "SpeechText"
+speechLabel.Size = UDim2.new(1, -24, 1, -10)
+speechLabel.Position = UDim2.new(0, 12, 0, 5)
+speechLabel.BackgroundTransparency = 1
+speechLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+speechLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+speechLabel.TextStrokeTransparency = 1
+speechLabel.TextTransparency = 1
+speechLabel.Font = Enum.Font.GothamBold
+speechLabel.TextScaled = true
+speechLabel.Text = ""
+speechLabel.Parent = speechBox
+
+-- Carrega o headshot do player
+task.spawn(function()
+	local ok, content = pcall(function()
+		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+	end)
+	if ok and content then
+		avatarImage.Image = content
+	end
+end)
+
+local function hideSpeechInstant()
+	avatarImage.ImageTransparency = 1
+	avatarImage.BackgroundTransparency = 1
+	avatarStroke.Transparency = 1
+	speechBox.BackgroundTransparency = 1
+	boxStroke.Transparency = 1
+	speechLabel.TextTransparency = 1
+	speechLabel.TextStrokeTransparency = 1
+end
+
+-- Lógica para deixar o botão arrastável
+local dragging, dragInput, dragStart, startPos
+local isDraggingAction = false
+
+toggleBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		isDraggingAction = false
+		dragStart = input.Position
+		startPos = toggleBtn.Position
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+toggleBtn.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if input == dragInput and dragging then
+		local delta = input.Position - dragStart
+		if delta.Magnitude > 5 then
+			isDraggingAction = true
+		end
+		toggleBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end)
+
+-- Ativar/Desativar no clique
+toggleBtn.MouseButton1Click:Connect(function()
+	if isDraggingAction then return end
+	autoGear5Enabled = not autoGear5Enabled
+
+	if autoGear5Enabled then
+		toggleBtn.Text = "Gear 5 Auto: ON"
+		TweenService:Create(toggleBtn, TweenInfo.new(0.25), {BackgroundColor3 = Color3.fromRGB(240, 240, 255), TextColor3 = Color3.fromRGB(20, 20, 25)}):Play()
+		TweenService:Create(uiStroke, TweenInfo.new(0.25), {Color = Color3.fromRGB(200, 150, 255)}):Play()
+	else
+		toggleBtn.Text = "Gear 5 Auto: OFF"
+		TweenService:Create(toggleBtn, TweenInfo.new(0.25), {BackgroundColor3 = Color3.fromRGB(30, 30, 35), TextColor3 = Color3.fromRGB(255, 255, 255)}):Play()
+		TweenService:Create(uiStroke, TweenInfo.new(0.25), {Color = Color3.fromRGB(100, 100, 110)}):Play()
+	end
+end)
+
+-- Loop de falas aleatórias (10-30s) enquanto estiver no Gear 5
+local function startRandomSpeechLoop(sessionId)
+	task.spawn(function()
+		while isGear5Active and speechSession == sessionId do
+			task.wait(math.random(10, 30))
+			if not isGear5Active or speechSession ~= sessionId then break end
+
+			speechLabel.Text = characterLines[math.random(1, #characterLines)]
+
+			local fadeInfo = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+			TweenService:Create(avatarImage, fadeInfo, {ImageTransparency = 0, BackgroundTransparency = 0}):Play()
+			TweenService:Create(avatarStroke, fadeInfo, {Transparency = 0}):Play()
+			TweenService:Create(speechBox, fadeInfo, {BackgroundTransparency = 0.2}):Play()
+			TweenService:Create(boxStroke, fadeInfo, {Transparency = 0}):Play()
+			TweenService:Create(speechLabel, fadeInfo, {TextTransparency = 0, TextStrokeTransparency = 0.4}):Play()
+
+			task.wait(3.2)
+			if not isGear5Active or speechSession ~= sessionId then break end
+
+			local outInfo = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			TweenService:Create(avatarImage, outInfo, {ImageTransparency = 1, BackgroundTransparency = 1}):Play()
+			TweenService:Create(avatarStroke, outInfo, {Transparency = 1}):Play()
+			TweenService:Create(speechBox, outInfo, {BackgroundTransparency = 1}):Play()
+			TweenService:Create(boxStroke, outInfo, {Transparency = 1}):Play()
+			TweenService:Create(speechLabel, outInfo, {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+		end
+		hideSpeechInstant()
+	end)
+end
+
+-- Verifica se está encostado em alguma BasePart no chão
+local function isGroundedOnBasePart(humanoid, hrp)
+	if humanoid.FloorMaterial == Enum.Material.Air then
+		return false
+	end
+	local rayParams = RaycastParams.new()
+	rayParams.FilterDescendantsInstances = {humanoid.Parent}
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local result = workspace:Raycast(hrp.Position, Vector3.new(0, -4.5, 0), rayParams)
+	return result ~= nil and result.Instance:IsA("BasePart")
+end
+
+-- Função para ativar o Gear 5
+local function setupGear5(character)
+	local humanoid = character:WaitForChild("Humanoid")
+	local hrp = character:WaitForChild("HumanoidRootPart")
+
+	-- Aplica status do Gear 5
+	humanoid.UseJumpPower = true
+	humanoid.WalkSpeed = 75
+	humanoid.JumpPower = 125
+
+	-- Inicia falas aleatórias (10-30s)
+	speechSession += 1
+	startRandomSpeechLoop(speechSession)
+
+	-- Som de pulo toda vez que pular
+	humanoid.StateChanged:Connect(function(_, newState)
+		if newState == Enum.HumanoidStateType.Jumping and isGear5Active then
+			sounds.jump:Stop()
+			sounds.jump:Play()
+		end
+	end)
+
+	-- Som de corrida em loop apenas andando sobre BasePart (não no ar)
+	local runConn
+	runConn = RunService.RenderStepped:Connect(function()
+		if not isGear5Active or humanoid.Health <= 0 then
+			if sounds.run.IsPlaying then
+				sounds.run:Stop()
+			end
+			if runConn then
+				runConn:Disconnect()
+			end
+			return
+		end
+
+		local horizontalSpeed = Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z).Magnitude
+		local grounded = isGroundedOnBasePart(humanoid, hrp)
+
+		if grounded and horizontalSpeed > 2 then
+			if not sounds.run.IsPlaying then
+				sounds.run:Play()
+			end
+		else
+			if sounds.run.IsPlaying then
+				sounds.run:Stop()
+			end
+		end
+	end)
+
+	-- Controle de Dano (7000 de dano em menos de 5 segundos = Knockback + Laugh + Jump)
+	local lastHealth = humanoid.Health
+	local damageLog = {}
+	local knockbackCooldown = false
+
+	humanoid.HealthChanged:Connect(function(newHealth)
+		if not isGear5Active then return end
+
+		local damageTaken = lastHealth - newHealth
+		lastHealth = newHealth
+
+		if damageTaken > 0 then
+			local now = tick()
+			table.insert(damageLog, {amount = damageTaken, time = now})
+
+			local totalDamage = 0
+			for i = #damageLog, 1, -1 do
+				if now - damageLog[i].time > 5 then
+					table.remove(damageLog, i)
+				else
+					totalDamage += damageLog[i].amount
+				end
+			end
+
+			if totalDamage >= 7000 and not knockbackCooldown then
+				knockbackCooldown = true
+				damageLog = {}
+
+				local bv = Instance.new("BodyVelocity")
+				bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+				local backwardDir = -hrp.CFrame.LookVector * 400
+				bv.Velocity = Vector3.new(backwardDir.X, 150, backwardDir.Z)
+				bv.Parent = hrp
+
+				-- Laugh e Jump juntos no recuo
+				sounds.laugh:Stop()
+				sounds.laugh:Play()
+				sounds.jump:Stop()
+				sounds.jump:Play()
+
+				task.delay(0.3, function()
+					if bv then bv:Destroy() end
+				end)
+
+				task.delay(1.5, function()
+					knockbackCooldown = false
+				end)
+			end
+		end
+	end)
+end
+
+-- Monitora o Character do Player (Morte e Respawn)
+local function onCharacterAdded(character)
+	local humanoid = character:WaitForChild("Humanoid")
+	local hrp = character:WaitForChild("HumanoidRootPart")
+
+	if deathPosition and autoGear5Enabled and not isGear5Active then
+		isGear5Active = true
+
+		hrp.CFrame = CFrame.new(deathPosition + Vector3.new(0, 1000, 0))
+		sounds.vineboom:Play()
+
+		local randomPhrase = phrases[math.random(1, #phrases)]
+		phraseLabel.Text = randomPhrase
+
+		local textFadeIn = TweenService:Create(phraseLabel, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			TextTransparency = 0,
+			TextStrokeTransparency = 0.2
+		})
+		textFadeIn:Play()
+
+		task.spawn(function()
+			task.wait(1.3)
+			local textFadeOut = TweenService:Create(phraseLabel, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				TextTransparency = 1,
+				TextStrokeTransparency = 1
+			})
+			textFadeOut:Play()
+
+			local screenRestore = TweenService:Create(colorCorrection, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Brightness = 0
+			})
+			screenRestore:Play()
+		end)
+
+		sounds.start:Play()
+		setupGear5(character)
+		deathPosition = nil
+	end
+
+	humanoid.Died:Connect(function()
+		speechSession += 1
+		hideSpeechInstant()
+
+		if sounds.run.IsPlaying then
+			sounds.run:Stop()
+		end
+
+		if isGear5Active then
+			isGear5Active = false
+			deathPosition = nil
+			TweenService:Create(colorCorrection, TweenInfo.new(0.3), {Brightness = 0}):Play()
+		elseif autoGear5Enabled then
+			deathPosition = hrp.Position
+			TweenService:Create(colorCorrection, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Brightness = -1
+			}):Play()
+		end
+	end)
+end
+
+if player.Character then
+	onCharacterAdded(player.Character)
+end
+player.CharacterAdded:Connect(onCharacterAdded)
