@@ -7,7 +7,6 @@ local SoundService = game:GetService("SoundService")
 local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
 
 -- Configurações e Estados
 local autoGear5Enabled = false
@@ -139,138 +138,25 @@ local function tweenColorCorrection(brightness, duration, style, dir)
 	end)
 end
 
--- Interface bonitinha (estilo direto, sem X e sem Reopen)
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "Gear5MenuGui"
-screenGui.ResetOnSpawn = false
-screenGui.IgnoreGuiInset = true
-screenGui.DisplayOrder = 999
-screenGui.Parent = playerGui
-
-local toggleBtn = Instance.new("TextButton")
-toggleBtn.Name = "Gear5Toggle"
-toggleBtn.Size = UDim2.new(0, 184, 0, 52)
-toggleBtn.Position = UDim2.new(0.05, 0, 0.5, -26)
-toggleBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
-toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-toggleBtn.Font = Enum.Font.FredokaOne
-toggleBtn.TextSize = 18
-toggleBtn.Text = "Gear 5 Auto: OFF"
-toggleBtn.AutoButtonColor = false
-toggleBtn.Parent = screenGui
-
-local btnGradient = Instance.new("UIGradient")
-btnGradient.Color = ColorSequence.new{
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 190, 210))
-}
-btnGradient.Rotation = 90
-btnGradient.Parent = toggleBtn
-
-local uiCorner = Instance.new("UICorner")
-uiCorner.CornerRadius = UDim.new(0, 12)
-uiCorner.Parent = toggleBtn
-
-local uiStroke = Instance.new("UIStroke")
-uiStroke.Color = Color3.fromRGB(115, 115, 130)
-uiStroke.Thickness = 2
-uiStroke.Parent = toggleBtn
-
-local phraseLabel = Instance.new("TextLabel")
-phraseLabel.Name = "MotivationalText"
-phraseLabel.Size = UDim2.new(0.85, 0, 0.2, 0)
-phraseLabel.Position = UDim2.new(0.075, 0, 0.4, 0)
-phraseLabel.BackgroundTransparency = 1
-phraseLabel.TextColor3 = Color3.fromRGB(255, 45, 45)
-phraseLabel.TextStrokeColor3 = Color3.fromRGB(20, 0, 0)
-phraseLabel.TextStrokeTransparency = 1
-phraseLabel.TextTransparency = 1
-phraseLabel.Font = Enum.Font.GothamBlack
-phraseLabel.TextScaled = true
-phraseLabel.Text = ""
-phraseLabel.Parent = screenGui
-
-local speechContainer = Instance.new("Frame")
-speechContainer.Name = "SpeechContainer"
-speechContainer.AnchorPoint = Vector2.new(0.5, 1)
-speechContainer.Position = UDim2.new(0.5, 0, 0.94, 0)
-speechContainer.Size = UDim2.new(0, 460, 0, 130)
-speechContainer.BackgroundTransparency = 1
-speechContainer.Parent = screenGui
-
-local avatarImage = Instance.new("ImageLabel")
-avatarImage.Name = "PlayerAvatar"
-avatarImage.AnchorPoint = Vector2.new(0.5, 0)
-avatarImage.Position = UDim2.new(0.5, 0, 0, 0)
-avatarImage.Size = UDim2.new(0, 64, 0, 64)
-avatarImage.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
-avatarImage.BackgroundTransparency = 1
-avatarImage.ImageTransparency = 1
-avatarImage.Parent = speechContainer
-
-local avatarCorner = Instance.new("UICorner")
-avatarCorner.CornerRadius = UDim.new(1, 0)
-avatarCorner.Parent = avatarImage
-
-local avatarStroke = Instance.new("UIStroke")
-avatarStroke.Color = Color3.fromRGB(255, 255, 255)
-avatarStroke.Thickness = 2
-avatarStroke.Transparency = 1
-avatarStroke.Parent = avatarImage
-
-local speechBox = Instance.new("Frame")
-speechBox.Name = "SpeechBox"
-speechBox.AnchorPoint = Vector2.new(0.5, 0)
-speechBox.Position = UDim2.new(0.5, 0, 0, 70)
-speechBox.Size = UDim2.new(1, 0, 0, 54)
-speechBox.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
-speechBox.BackgroundTransparency = 1
-speechBox.Parent = speechContainer
-
-local boxCorner = Instance.new("UICorner")
-boxCorner.CornerRadius = UDim.new(0, 12)
-boxCorner.Parent = speechBox
-
-local boxStroke = Instance.new("UIStroke")
-boxStroke.Color = Color3.fromRGB(255, 90, 90)
-boxStroke.Thickness = 1.5
-boxStroke.Transparency = 1
-boxStroke.Parent = speechBox
-
-local speechLabel = Instance.new("TextLabel")
-speechLabel.Name = "SpeechText"
-speechLabel.Size = UDim2.new(1, -24, 1, -10)
-speechLabel.Position = UDim2.new(0, 12, 0, 5)
-speechLabel.BackgroundTransparency = 1
-speechLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-speechLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-speechLabel.TextStrokeTransparency = 1
-speechLabel.TextTransparency = 1
-speechLabel.Font = Enum.Font.GothamBold
-speechLabel.TextScaled = true
-speechLabel.Text = ""
-speechLabel.Parent = speechBox
-
-task.spawn(function()
-	local ok, content = pcall(function()
-		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
-	end)
-	if ok and content then
-		avatarImage.Image = content
-	end
-end)
+-- Referências da GUI (sempre garantidas)
+local screenGui, toggleBtn, uiStroke, phraseLabel, avatarImage, avatarStroke, speechBox, boxStroke, speechLabel
+local wiredToggleBtn = nil
 
 local function hideSpeechInstant()
+	if not avatarImage then return end
 	avatarImage.ImageTransparency = 1
 	avatarImage.BackgroundTransparency = 1
-	avatarStroke.Transparency = 1
-	speechBox.BackgroundTransparency = 1
-	boxStroke.Transparency = 1
-	speechLabel.TextTransparency = 1
-	speechLabel.TextStrokeTransparency = 1
+	if avatarStroke then avatarStroke.Transparency = 1 end
+	if speechBox then speechBox.BackgroundTransparency = 1 end
+	if boxStroke then boxStroke.Transparency = 1 end
+	if speechLabel then
+		speechLabel.TextTransparency = 1
+		speechLabel.TextStrokeTransparency = 1
+	end
 end
 
 local function updateToggleVisual()
+	if not toggleBtn or not uiStroke then return end
 	if autoGear5Enabled then
 		toggleBtn.Text = "Gear 5 Auto: ON"
 		TweenService:Create(toggleBtn, TweenInfo.new(0.25), { BackgroundColor3 = Color3.fromRGB(240, 240, 255), TextColor3 = Color3.fromRGB(20, 20, 25) }):Play()
@@ -278,59 +164,201 @@ local function updateToggleVisual()
 	else
 		toggleBtn.Text = "Gear 5 Auto: OFF"
 		TweenService:Create(toggleBtn, TweenInfo.new(0.25), { BackgroundColor3 = Color3.fromRGB(30, 30, 35), TextColor3 = Color3.fromRGB(255, 255, 255) }):Play()
-		TweenService:Create(uiStroke, TweenInfo.new(0.25), { Color = Color3.fromRGB(115, 115, 130) }):Play()
+		TweenService:Create(uiStroke, TweenInfo.new(0.25), { Color = Color3.fromRGB(100, 100, 110) }):Play()
 	end
 end
 
-toggleBtn.MouseButton1Click:Connect(function()
-	autoGear5Enabled = not autoGear5Enabled
-	updateToggleVisual()
-end)
+local function ensureGui()
+	if not player then return false end
+	local playerGui = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 15)
+	if not playerGui then return false end
 
--- Arrasto simples igual ao WalkSpeedGui
-local dragging, dragInput, dragStart, startPos
+	screenGui = playerGui:FindFirstChild("Gear5MenuGui")
+	if not screenGui then
+		screenGui = Instance.new("ScreenGui")
+		screenGui.Name = "Gear5MenuGui"
+		screenGui.ResetOnSpawn = false
+		screenGui.IgnoreGuiInset = true
+		screenGui.DisplayOrder = 999
+		screenGui.Parent = playerGui
+	else
+		screenGui.ResetOnSpawn = false
+		screenGui.IgnoreGuiInset = true
+		screenGui.DisplayOrder = 999
+		if screenGui.Parent ~= playerGui then
+			screenGui.Parent = playerGui
+		end
+	end
 
-local function updateDrag(input)
-	local delta = input.Position - dragStart
-	toggleBtn.Position = UDim2.new(
-		startPos.X.Scale,
-		startPos.X.Offset + delta.X,
-		startPos.Y.Scale,
-		startPos.Y.Offset + delta.Y
-	)
-end
+	toggleBtn = screenGui:FindFirstChild("Gear5Toggle")
+	if not toggleBtn then
+		toggleBtn = Instance.new("TextButton")
+		toggleBtn.Name = "Gear5Toggle"
+		toggleBtn.Size = UDim2.new(0, 180, 0, 50)
+		toggleBtn.Position = UDim2.new(0.05, 0, 0.5, -25)
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+		toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		toggleBtn.Font = Enum.Font.FredokaOne
+		toggleBtn.TextSize = 18
+		toggleBtn.Text = "Gear 5 Auto: OFF"
+		toggleBtn.AutoButtonColor = false
+		toggleBtn.Parent = screenGui
 
-toggleBtn.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		dragging = true
-		dragStart = input.Position
-		startPos = toggleBtn.Position
+		local uiCorner = Instance.new("UICorner")
+		uiCorner.CornerRadius = UDim.new(0, 12)
+		uiCorner.Parent = toggleBtn
 
-		input.Changed:Connect(function()
-			if input.UserInputState == Enum.UserInputState.End then
-				dragging = false
+		uiStroke = Instance.new("UIStroke")
+		uiStroke.Color = Color3.fromRGB(100, 100, 110)
+		uiStroke.Thickness = 2
+		uiStroke.Parent = toggleBtn
+	else
+		uiStroke = toggleBtn:FindFirstChildOfClass("UIStroke")
+	end
+
+	phraseLabel = screenGui:FindFirstChild("MotivationalText")
+	if not phraseLabel then
+		phraseLabel = Instance.new("TextLabel")
+		phraseLabel.Name = "MotivationalText"
+		phraseLabel.Size = UDim2.new(0.85, 0, 0.2, 0)
+		phraseLabel.Position = UDim2.new(0.075, 0, 0.4, 0)
+		phraseLabel.BackgroundTransparency = 1
+		phraseLabel.TextColor3 = Color3.fromRGB(255, 45, 45)
+		phraseLabel.TextStrokeColor3 = Color3.fromRGB(20, 0, 0)
+		phraseLabel.TextStrokeTransparency = 1
+		phraseLabel.TextTransparency = 1
+		phraseLabel.Font = Enum.Font.GothamBlack
+		phraseLabel.TextScaled = true
+		phraseLabel.Text = ""
+		phraseLabel.Parent = screenGui
+	end
+
+	local speechContainer = screenGui:FindFirstChild("SpeechContainer")
+	if not speechContainer then
+		speechContainer = Instance.new("Frame")
+		speechContainer.Name = "SpeechContainer"
+		speechContainer.AnchorPoint = Vector2.new(0.5, 1)
+		speechContainer.Position = UDim2.new(0.5, 0, 0.94, 0)
+		speechContainer.Size = UDim2.new(0, 460, 0, 130)
+		speechContainer.BackgroundTransparency = 1
+		speechContainer.Parent = screenGui
+
+		avatarImage = Instance.new("ImageLabel")
+		avatarImage.Name = "PlayerAvatar"
+		avatarImage.AnchorPoint = Vector2.new(0.5, 0)
+		avatarImage.Position = UDim2.new(0.5, 0, 0, 0)
+		avatarImage.Size = UDim2.new(0, 64, 0, 64)
+		avatarImage.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+		avatarImage.BackgroundTransparency = 1
+		avatarImage.ImageTransparency = 1
+		avatarImage.Parent = speechContainer
+
+		local avatarCorner = Instance.new("UICorner")
+		avatarCorner.CornerRadius = UDim.new(1, 0)
+		avatarCorner.Parent = avatarImage
+
+		avatarStroke = Instance.new("UIStroke")
+		avatarStroke.Color = Color3.fromRGB(255, 255, 255)
+		avatarStroke.Thickness = 2
+		avatarStroke.Transparency = 1
+		avatarStroke.Parent = avatarImage
+
+		speechBox = Instance.new("Frame")
+		speechBox.Name = "SpeechBox"
+		speechBox.AnchorPoint = Vector2.new(0.5, 0)
+		speechBox.Position = UDim2.new(0.5, 0, 0, 70)
+		speechBox.Size = UDim2.new(1, 0, 0, 54)
+		speechBox.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+		speechBox.BackgroundTransparency = 1
+		speechBox.Parent = speechContainer
+
+		local boxCorner = Instance.new("UICorner")
+		boxCorner.CornerRadius = UDim.new(0, 12)
+		boxCorner.Parent = speechBox
+
+		boxStroke = Instance.new("UIStroke")
+		boxStroke.Color = Color3.fromRGB(255, 90, 90)
+		boxStroke.Thickness = 1.5
+		boxStroke.Transparency = 1
+		boxStroke.Parent = speechBox
+
+		speechLabel = Instance.new("TextLabel")
+		speechLabel.Name = "SpeechText"
+		speechLabel.Size = UDim2.new(1, -24, 1, -10)
+		speechLabel.Position = UDim2.new(0, 12, 0, 5)
+		speechLabel.BackgroundTransparency = 1
+		speechLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+		speechLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+		speechLabel.TextStrokeTransparency = 1
+		speechLabel.TextTransparency = 1
+		speechLabel.Font = Enum.Font.GothamBold
+		speechLabel.TextScaled = true
+		speechLabel.Text = ""
+		speechLabel.Parent = speechBox
+
+		task.spawn(function()
+			local ok, content = pcall(function()
+				return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+			end)
+			if ok and content and avatarImage then
+				avatarImage.Image = content
 			end
 		end)
+	else
+		avatarImage = speechContainer:FindFirstChild("PlayerAvatar")
+		avatarStroke = avatarImage and avatarImage:FindFirstChildOfClass("UIStroke")
+		speechBox = speechContainer:FindFirstChild("SpeechBox")
+		boxStroke = speechBox and speechBox:FindFirstChildOfClass("UIStroke")
+		speechLabel = speechBox and speechBox:FindFirstChild("SpeechText")
 	end
-end)
 
-toggleBtn.InputChanged:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-		dragInput = input
-	end
-end)
+	if wiredToggleBtn ~= toggleBtn then
+		wiredToggleBtn = toggleBtn
 
-UserInputService.InputChanged:Connect(function(input)
-	if input == dragInput then
-		dragInput = input
-	end
-end)
+		local dragging, dragInput, dragStart, startPos
+		local isDraggingAction = false
 
-RunService.RenderStepped:Connect(function()
-	if dragging and dragInput then
-		updateDrag(dragInput)
+		toggleBtn.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				isDraggingAction = false
+				dragStart = input.Position
+				startPos = toggleBtn.Position
+
+				input.Changed:Connect(function()
+					if input.UserInputState == Enum.UserInputState.End then
+						dragging = false
+					end
+				end)
+			end
+		end)
+
+		toggleBtn.InputChanged:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				dragInput = input
+			end
+		end)
+
+		UserInputService.InputChanged:Connect(function(input)
+			if input == dragInput and dragging then
+				local delta = input.Position - dragStart
+				if delta.Magnitude > 5 then
+					isDraggingAction = true
+				end
+				toggleBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			end
+		end)
+
+		toggleBtn.MouseButton1Click:Connect(function()
+			if isDraggingAction then return end
+			autoGear5Enabled = not autoGear5Enabled
+			updateToggleVisual()
+		end)
 	end
-end)
+
+	updateToggleVisual()
+	return true
+end
 
 -- Loop de falas aleatórias (10-30s) enquanto estiver no Gear 5
 local function startRandomSpeechLoop(sessionId)
@@ -338,6 +366,7 @@ local function startRandomSpeechLoop(sessionId)
 		while isGear5Active and speechSession == sessionId do
 			task.wait(math.random(10, 30))
 			if not isGear5Active or speechSession ~= sessionId then break end
+			if not ensureGui() then continue end
 
 			speechLabel.Text = characterLines[math.random(1, #characterLines)]
 
@@ -470,7 +499,14 @@ local function setupGear5(character)
 end
 
 -- Monitora o Character do Player (Morte e Respawn)
+local connectedCharacters = setmetatable({}, { __mode = "k" })
+
 local function onCharacterAdded(character)
+	if not character or connectedCharacters[character] then return end
+	connectedCharacters[character] = true
+
+	ensureGui()
+
 	local humanoid = character:WaitForChild("Humanoid", 15)
 	local hrp = character:WaitForChild("HumanoidRootPart", 15)
 	if not humanoid or not hrp then return end
@@ -481,6 +517,7 @@ local function onCharacterAdded(character)
 		hrp.CFrame = CFrame.new(deathPosition + Vector3.new(0, 1000, 0))
 		playSound(sounds.vineboom, true)
 
+		ensureGui()
 		local randomPhrase = phrases[math.random(1, #phrases)]
 		phraseLabel.Text = randomPhrase
 
@@ -522,7 +559,12 @@ local function onCharacterAdded(character)
 	end)
 end
 
-if player.Character then
-	onCharacterAdded(player.Character)
-end
+-- Garante que funciona mesmo se o script iniciar depois de tudo carregado
+task.spawn(function()
+	ensureGui()
+	if player.Character then
+		onCharacterAdded(player.Character)
+	end
+end)
+
 player.CharacterAdded:Connect(onCharacterAdded)
