@@ -1,0 +1,149 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "LuauRunnerGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 320, 0, 180)
+frame.Position = UDim2.new(0, 20, 0.5, -90)
+frame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+frame.Parent = screenGui
+
+local gradient = Instance.new("UIGradient")
+gradient.Color = ColorSequence.new{
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 0, 0)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(35, 35, 35))
+}
+gradient.Rotation = 90
+gradient.Parent = frame
+
+local textBox = Instance.new("TextBox")
+textBox.Size = UDim2.new(1, -20, 1, -65)
+textBox.Position = UDim2.new(0, 10, 0, 28)
+textBox.MultiLine = true
+textBox.ClearTextOnFocus = false
+textBox.TextXAlignment = Enum.TextXAlignment.Left
+textBox.TextYAlignment = Enum.TextYAlignment.Top
+textBox.PlaceholderText = "Digite Luau aqui..."
+textBox.Text = ""
+textBox.Font = Enum.Font.Code
+textBox.TextSize = 13
+textBox.TextColor3 = Color3.new(1, 1, 1)
+textBox.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+textBox.Parent = frame
+
+local runButton = Instance.new("TextButton")
+runButton.Size = UDim2.new(0, 90, 0, 28)
+runButton.Position = UDim2.new(0, 10, 1, -34)
+runButton.Text = "Run"
+runButton.Font = Enum.Font.GothamBold
+runButton.TextSize = 14
+runButton.BackgroundColor3 = Color3.fromRGB(0, 170, 90)
+runButton.TextColor3 = Color3.new(1, 1, 1)
+runButton.Parent = frame
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -115, 0, 28)
+statusLabel.Position = UDim2.new(0, 108, 1, -34)
+statusLabel.BackgroundTransparency = 1
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextSize = 12
+statusLabel.Text = "Pronto"
+statusLabel.Parent = frame
+
+local closeButton = Instance.new("TextButton")
+closeButton.Size = UDim2.new(0, 22, 0, 22)
+closeButton.Position = UDim2.new(1, -24, 0, 2)
+closeButton.Text = "X"
+closeButton.BackgroundColor3 = Color3.fromRGB(220, 40, 40)
+closeButton.TextColor3 = Color3.new(1, 1, 1)
+closeButton.Font = Enum.Font.GothamBold
+closeButton.TextSize = 12
+closeButton.Parent = frame
+
+local reopenButton = Instance.new("TextButton")
+reopenButton.Size = UDim2.new(0, 110, 0, 38)
+reopenButton.Position = UDim2.new(0.5, -55, 1, -58)
+reopenButton.Text = "Reopen GUI"
+reopenButton.Font = Enum.Font.Gotham
+reopenButton.TextSize = 15
+reopenButton.Visible = false
+reopenButton.Parent = screenGui
+
+runButton.MouseButton1Click:Connect(function()
+	local loader = loadstring
+	if not loader then
+		statusLabel.Text = "loadstring indisponivel no cliente"
+		return
+	end
+
+	local fn, compileErr = loader(textBox.Text)
+	if not fn then
+		statusLabel.Text = "Erro: " .. tostring(compileErr)
+		return
+	end
+
+	local ok, runErr = pcall(fn)
+	if ok then
+		statusLabel.Text = "Executado"
+	else
+		statusLabel.Text = "Erro: " .. tostring(runErr)
+	end
+end)
+
+closeButton.MouseButton1Click:Connect(function()
+	frame.Visible = false
+	reopenButton.Visible = true
+end)
+
+reopenButton.MouseButton1Click:Connect(function()
+	frame.Visible = true
+	reopenButton.Visible = false
+end)
+
+local dragging = false
+local dragInput, dragStart, startPos
+
+local function update(input)
+	local delta = input.Position - dragStart
+	frame.Position = UDim2.new(
+		startPos.X.Scale,
+		startPos.X.Offset + delta.X,
+		startPos.Y.Scale,
+		startPos.Y.Offset + delta.Y
+	)
+end
+
+frame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = frame.Position
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+frame.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	if dragging and dragInput then
+		update(dragInput)
+	end
+end)
